@@ -24,7 +24,7 @@ export const APP_VERSION =
   Constants.expoConfig?.version ||
   Constants.manifest2?.extra?.expoClient?.version ||
   Application.nativeApplicationVersion ||
-  '1.0.35';
+  '1.0.36';
 
 export function fmtMoney(v) {
   return fmtRp(v);
