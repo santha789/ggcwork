@@ -12,6 +12,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { getPage } from '../api';
 import { htOptions } from '../htApi';
+import { getMyWarningLetters } from '../warningLetterApi';
 import { Loading, Error } from '../components';
 import { colors } from '../theme';
 import { fmtDate } from '../datefmt';
@@ -123,11 +124,12 @@ function QuickCircle({ label, value, icon, color, onPress }) {
   );
 }
 
-export default function DashboardScreen({ user, initial, onNavigate, onOpenAttendance, onOpenShift, onOpenPayroll, onOpenLeave, onOpenPerformance, onOpenAsset, onOpenPoin, onOpenTagihan, onOpenKPI, onOpenPengumuman, onOpenHT }) {
+export default function DashboardScreen({ user, initial, onNavigate, onOpenAttendance, onOpenShift, onOpenPayroll, onOpenLeave, onOpenPerformance, onOpenAsset, onOpenPoin, onOpenTagihan, onOpenKPI, onOpenPengumuman, onOpenHT, onOpenWarning }) {
   const [dash, setDash] = useState(initial || null);
   const [attData, setAttData] = useState(null);
   const [profile, setProfile] = useState(null);
   const [announcements, setAnnouncements] = useState([]);
+  const [unreadSpCount, setUnreadSpCount] = useState(0);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [htAvailable, setHtAvailable] = useState(true);
@@ -157,6 +159,12 @@ export default function DashboardScreen({ user, initial, onNavigate, onOpenAtten
       setError('');
     } catch (e) {
       setError(e.message);
+    }
+    try {
+      const sp = await getMyWarningLetters();
+      setUnreadSpCount(sp?.unacknowledged_count || 0);
+    } catch (e) {
+      // endpoint SP opsional (server lama) -> abaikan
     }
     try {
       const htData = await htOptions();
@@ -402,6 +410,13 @@ export default function DashboardScreen({ user, initial, onNavigate, onOpenAtten
               icon="track-changes"
               color={colors.emerald}
               onPress={onOpenKPI}
+            />
+            <QuickCircle
+              label="Surat SP"
+              value={unreadSpCount}
+              icon="gavel"
+              color={colors.red}
+              onPress={onOpenWarning}
             />
           </View>
         </ScrollView>

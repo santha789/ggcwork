@@ -20,6 +20,7 @@ function monthName(m) {
 
 export function buildSlipHtml(p) {
   const u = p.user || {};
+  const companyName = (u.company && u.company.name) || 'PT. GGCLINK RETAIL SOLUSINDO';
   const comps = p.payroll_components || [];
   const allowances = comps.filter((c) => c.type === 'allowance');
   const deductions = comps.filter((c) => c.type === 'deduction');
@@ -152,7 +153,7 @@ export function buildSlipHtml(p) {
 <body>
   <div class="kop">
     <div>
-      <h2>PT. GGCLINK RETAIL SOLUSINDO</h2>
+      <h2>${esc(companyName)}</h2>
       <p>
         Head Office: Jl. Swadaya No 01 RT05 RW05 Cikempong, Pakansari, Cibinong, Kab. Bogor, Jawa Barat<br />
         Telp: 021 - 50116093 | Email: cs_id@ggclinknetworks.com | Web: www.ggclinknetworks.com
@@ -221,7 +222,7 @@ export function buildSlipHtml(p) {
   <div class="thp">
     <div>
       <div class="lbl">Gaji Bersih Diterima (Take Home Pay / THP)</div>
-      <div class="sub">Dokumen resmi penggajian PT GGCLINK RETAIL SOLUSINDO</div>
+      <div class="sub">Dokumen resmi penggajian ${esc(companyName)}</div>
     </div>
     <div class="val">${fmtRp(p.net_salary)}</div>
   </div>
@@ -234,7 +235,7 @@ export function buildSlipHtml(p) {
     <div class="sig">
       <div class="sig-title">HR &amp; Finance Management</div>
       <div class="sig-space"></div>
-      <div class="sig-name">PT. GGCLINK RETAIL SOLUSINDO</div>
+      <div class="sig-name">${esc(companyName)}</div>
     </div>
   </div>
 </body>

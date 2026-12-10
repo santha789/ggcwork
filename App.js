@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {
+  Alert,
   BackHandler,
   StyleSheet,
   Text,
@@ -30,8 +31,10 @@ import ProfileScreen from './src/screens/ProfileScreen';
 import PlaceholderScreen from './src/screens/PlaceholderScreen';
 import PoinScreen from './src/screens/PoinScreen';
 import PengumumanScreen from './src/screens/PengumumanScreen';
+import WarningLetterScreen from './src/screens/WarningLetterScreen';
 import ChangePasswordScreen from './src/screens/ChangePasswordScreen';
-import { logout, getPage, loadCookieJar, setUnauthorizedCallback } from './src/api';
+import { logout, getPage, loadCookieJar, setUnauthorizedCallback, hasStoredSession } from './src/api';
+import { apiLogout } from './src/attendanceApi';
 import { colors } from './src/theme';
 import { computeNotifications, unreadCounts } from './src/notifications';
 import { loadLastSeen, saveLastSeen } from './src/notifStore';
@@ -74,6 +77,7 @@ function Main() {
   const [lastSeen, setLastSeen] = useState(null);
   const [chatTarget, setChatTarget] = useState(null);
   const [curhatTarget, setCurhatTarget] = useState(null);
+  const [warningTarget, setWarningTarget] = useState(null);
   const [inChatRoom, setInChatRoom] = useState(false);
   const [initializing, setInitializing] = useState(true);
   const [htTalkers, setHtTalkers] = useState([]);
@@ -100,6 +104,9 @@ function Main() {
           setSubScreen('attendance');
         } else if (data.action === 'OFFICIAL_ANNOUNCEMENT' || data.type === 'OFFICIAL_ANNOUNCEMENT') {
           setSubScreen('pengumuman');
+        } else if (data.action === 'WARNING_LETTER' || data.type === 'WARNING_LETTER') {
+          setWarningTarget(data.warning_letter_id || null);
+          setSubScreen('warning');
         } else if (data.action === 'CHAT_MESSAGE' || data.type === 'CHAT_MESSAGE') {
           const roomId = data.room_id ? parseInt(data.room_id, 10) : null;
           const senderId = data.sender_id ? parseInt(data.sender_id, 10) : null;
@@ -178,25 +185,67 @@ function Main() {
     }
   }, []);
 
+  const handleLogout = useCallback(async (forced = false) => {
+    try {
+      await logout();
+    } catch (e) {
+      // tetap lanjut keluar
+    }
+    // Also drop the attendance (Sanctum) token so the next person on this phone can't punch as us
+    try {
+      await apiLogout();
+    } catch (e) {
+      // ignore
+    }
+    clearPageCache();
+    disconnectHt();
+    setUser(null);
+    setDashData(null);
+    setProfile(null);
+    setPosts([]);
+    setRooms([]);
+    setTab('dashboard');
+    chatLoadedRef.current = false;
+    if (forced) {
+      Alert.alert('Sesi Dihentikan', 'Sesi login Anda di GGC Work telah dihentikan oleh Administrator. Silakan login kembali.');
+    }
+  }, []);
+
   useEffect(() => {
     (async () => {
       const [s] = await Promise.all([loadLastSeen(), loadCookieJar()]);
       setLastSeen(s);
-      // Coba restore session dari persisted cookies
-      try {
-        const props = await getPage('/dashboard');
-        if (props && props.auth?.user) {
-          setUser(props.auth.user);
-          setAuthHeaders({ 'X-Inertia': 'true' });
-          setDashData(props);
-          saveCachedPage('/dashboard', props);
-          // Load data lain di background
-          getPage('/profile').then((p) => { setProfile(p); saveCachedPage('/profile', p); }).catch(() => {});
-          getPage('/social-feed').then((p) => { if (p?.posts?.data) setPosts(p.posts.data); saveCachedPage('/social-feed', p); }).catch(() => {});
-          getPage('/chat').then((p) => { setRooms(p.rooms || []); saveCachedPage('/chat', p); }).catch(() => {});
+      // Restore session dari persisted cookies. Gangguan jaringan saat app dibuka
+      // TIDAK boleh dianggap logout: coba ulang, lalu pakai data cache bila offline.
+      let restored = false;
+      let lastErr = null;
+      for (let attempt = 0; attempt < 3 && !restored; attempt++) {
+        try {
+          const props = await getPage('/dashboard');
+          if (props && props.auth?.user) {
+            setUser(props.auth.user);
+            setAuthHeaders({ 'X-Inertia': 'true' });
+            setDashData(props);
+            saveCachedPage('/dashboard', props);
+            // Load data lain di background
+            getPage('/profile').then((p) => { setProfile(p); saveCachedPage('/profile', p); }).catch(() => {});
+            getPage('/social-feed').then((p) => { if (p?.posts?.data) setPosts(p.posts.data); saveCachedPage('/social-feed', p); }).catch(() => {});
+            getPage('/chat').then((p) => { setRooms(p.rooms || []); saveCachedPage('/chat', p); }).catch(() => {});
+          }
+          restored = true;
+        } catch (e) {
+          lastErr = e;
+          if (e?.unauthorized) break; // sesi benar-benar habis -> tampilkan login
+          await new Promise((r) => setTimeout(r, 1500));
         }
-      } catch (e) {
-        // Session expired, tampilkan login
+      }
+      if (!restored && lastErr && !lastErr.unauthorized && hasStoredSession()) {
+        const cached = await getCachedPage('/dashboard');
+        if (cached?.auth?.user) {
+          setUser(cached.auth.user);
+          setAuthHeaders({ 'X-Inertia': 'true' });
+          setDashData(cached);
+        }
       }
       setInitializing(false);
 
@@ -212,25 +261,6 @@ function Main() {
     })();
   }, [handleLogout]);
 
-  const handleLogout = useCallback(async (forced = false) => {
-    try {
-      await logout();
-    } catch (e) {
-      // tetap lanjut keluar
-    }
-    clearPageCache();
-    disconnectHt();
-    setUser(null);
-    setDashData(null);
-    setProfile(null);
-    setPosts([]);
-    setRooms([]);
-    setTab('dashboard');
-    chatLoadedRef.current = false;
-    if (forced) {
-      Alert.alert('Sesi Dihentikan', 'Sesi login Anda di GGC Work telah dihentikan oleh Administrator. Silakan login kembali.');
-    }
-  }, []);
 
   useEffect(() => {
     setUnauthorizedCallback(() => handleLogout(true));
@@ -394,6 +424,11 @@ function Main() {
         if (data?.action === 'OFFICIAL_ANNOUNCEMENT' || data?.type === 'OFFICIAL_ANNOUNCEMENT' || data?.type === 'announcement') {
           setSubScreen('pengumuman');
           setTab('dashboard');
+        }
+        if (data?.action === 'WARNING_LETTER' || data?.type === 'WARNING_LETTER') {
+          setWarningTarget(data.warning_letter_id || null);
+          setTab('dashboard');
+          setSubScreen('warning');
         }
         if (data?.action === 'CHECKOUT' || data?.type === 'checkout' || data?.action === 'ATTENDANCE_CHECKOUT_REMINDER' || data?.action === 'ATTENDANCE_CHECKIN_REMINDER' || data?.type === 'checkin' || data?.type === 'attendance') {
           setSubScreen(null);
@@ -598,6 +633,18 @@ function Main() {
         />
       );
     }
+    if (subScreen === 'warning') {
+      return (
+        <WarningLetterScreen
+          user={user}
+          initialLetterId={warningTarget}
+          onBack={() => {
+            setWarningTarget(null);
+            setSubScreen(null);
+          }}
+        />
+      );
+    }
     if (subScreen === 'pengumuman') {
       return <PengumumanScreen onBack={() => setSubScreen(null)} />;
     }
@@ -654,6 +701,7 @@ function Main() {
             onOpenKPI={() => setSubScreen('kpi')}
             onOpenPengumuman={() => setSubScreen('pengumuman')}
             onOpenHT={() => setSubScreen('ht')}
+            onOpenWarning={() => setSubScreen('warning')}
           />
         );
     }

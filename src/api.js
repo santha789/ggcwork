@@ -165,10 +165,12 @@ export async function login(email, password) {
     throw new Error('Server menolak (419). Coba buka kembali app-nya.');
   }
 
+  // remember: true -> server issues a long-lived "remember me" cookie, so the
+  // session survives app restarts and the 8-hour server session timeout.
   const res = await request('POST', '/login', {
     email,
     password,
-    remember: false,
+    remember: true,
   });
 
   let page = parseDataPage(res.text);
@@ -291,6 +293,17 @@ export async function postJsonApi(path, body, extraHeaders) {
   }
 }
 
+function sessionError(message) {
+  const err = new Error(message);
+  err.unauthorized = true;
+  return err;
+}
+
+/** True when a login cookie is stored on the device (used for offline start-up). */
+export function hasStoredSession() {
+  return Object.keys(jar).some((k) => k.startsWith('remember_web') || k.endsWith('_session'));
+}
+
 export async function getPage(path) {
   const res = await request('GET', path);
   if (res.status === 401) {
@@ -300,13 +313,13 @@ export async function getPage(path) {
         _unauthorizedCb(true);
       }
     } catch (e) {}
-    throw new Error('Sesi berakhir. Silakan login ulang.');
+    throw sessionError('Sesi berakhir. Silakan login ulang.');
   }
   if (res.status === 419) {
-    throw new Error('Sesi berakhir (419). Silakan keluar dan login ulang.');
+    throw sessionError('Sesi berakhir (419). Silakan keluar dan login ulang.');
   }
   if (res.status === 302 || res.status === 0) {
-    throw new Error('Sesi berakhir. Silakan login ulang.');
+    throw sessionError('Sesi berakhir. Silakan login ulang.');
   }
   const page = parseDataPage(res.text);
   if (!page) {

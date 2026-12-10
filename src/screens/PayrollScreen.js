@@ -289,7 +289,7 @@ function PayrollCard({ pay }) {
       <View style={styles.thpCard}>
         <View>
           <Text style={styles.thpTitle}>GAJI BERSIH DITERIMA (THP)</Text>
-          <Text style={styles.thpSub}>Total transfer resmi PT GGCLINK</Text>
+          <Text style={styles.thpSub}>Total transfer resmi {user?.company?.name || 'PT GGCLINK'}</Text>
         </View>
         <Text style={styles.thpValue}>{fmtRp(pay.net_salary)}</Text>
       </View>

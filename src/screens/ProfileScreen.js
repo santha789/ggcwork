@@ -83,9 +83,13 @@ export default function ProfileScreen({ user, onChangePassword, onLogout }) {
             .filter(Boolean)
             .join(' · ') || '-'}
         </Text>
+        {user.company?.name ? (
+          <Text style={styles.company}>{user.company.name}</Text>
+        ) : null}
       </View>
 
       <View style={styles.card}>
+        <InfoRow icon="business" label="Perusahaan (PT)" value={user.company?.name} />
         <InfoRow icon="badge" label="NIP / Employee ID" value={user.employee_id} />
         <InfoRow icon="email" label="Email" value={user.email} />
         <InfoRow icon="wc" label="Jenis Kelamin" value={user.gender} />
@@ -175,6 +179,14 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontWeight: 'bold',
     fontSize: 20,
+    textAlign: 'center',
+  },
+  company: {
+    marginTop: 6,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    color: colors.yellow,
     textAlign: 'center',
   },
   position: {
