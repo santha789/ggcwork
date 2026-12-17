@@ -91,12 +91,14 @@ function AnnouncementDetail({ item, onBack }) {
   }, [item?.id]);
 
   const d = detail || item;
+  const companyName = d.company_info?.name || 'PT. GGCLINK RETAIL SOLUSINDO';
+  const companyAddr = d.company_info?.address || 'Jl. Swadaya No. 1, Cikempong RT 05/RW 05, Pakansari, Cibinong, Kab. Bogor, Jawa Barat 16915';
 
   return (
     <ScrollView contentContainerStyle={styles.detailContainer}>
       <View style={styles.letterHead}>
-        <Text style={styles.companyName}>PT GGC LINK GROUP INDONESIA</Text>
-        <Text style={styles.companyAddr}>GGC Building Utama, Jakarta Selatan</Text>
+        <Text style={styles.companyName}>{companyName}</Text>
+        <Text style={styles.companyAddr}>{companyAddr}</Text>
         <View style={styles.letterHeadDivider} />
       </View>
 
@@ -488,6 +490,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.muted,
     marginTop: 2,
+    textAlign: 'center',
   },
   letterHeadDivider: {
     width: 60,
