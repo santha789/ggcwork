@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
-import { hrSummary } from '../mobileApi';
+import { canAccessHrMenu, hrSummary } from '../mobileApi';
 import { HR_MENU } from './HrScreen';
 import { getPage } from '../api';
 import { htOptions } from '../htApi';
@@ -127,7 +127,7 @@ function QuickCircle({ label, value, icon, color, onPress }) {
 }
 
 export default function DashboardScreen({ user, initial, onNavigate, onOpenAttendance, onOpenShift, onOpenPayroll, onOpenLeave, onOpenPerformance, onOpenAsset, onOpenPoin, onOpenTagihan, onOpenKPI, onOpenPengumuman, onOpenHT, onOpenWarning, onOpenContract, onOpenHr }) {
-  const isHr = !!(user?.is_management || user?.is_superadmin);
+  const isHr = canAccessHrMenu(user);
   const [hrStats, setHrStats] = useState(null);
   const [dash, setDash] = useState(initial || null);
   const [attData, setAttData] = useState(null);

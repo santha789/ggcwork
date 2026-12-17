@@ -35,12 +35,13 @@ import WarningLetterScreen from './src/screens/WarningLetterScreen';
 import ChangePasswordScreen from './src/screens/ChangePasswordScreen';
 import ContractScreen from './src/screens/ContractScreen';
 import HrScreen from './src/screens/HrScreen';
+import { canAccessHrMenu } from './src/mobileApi';
 import { logout, getPage, loadCookieJar, setUnauthorizedCallback, hasStoredSession } from './src/api';
 import { apiLogout } from './src/attendanceApi';
 import { colors } from './src/theme';
 import { computeNotifications, unreadCounts } from './src/notifications';
 import { loadLastSeen, saveLastSeen } from './src/notifStore';
-import { requestNotifPermission, syncReminders } from './src/notifService';
+import { requestNotifPermission, syncReminders, presentChatNotification } from './src/notifService';
 import { safeNotif } from './src/notifCompat';
 import { openLastDownload } from './src/payrollPdf';
 import { getCachedPage, saveCachedPage, clearPageCache } from './src/pageCache';
@@ -88,6 +89,9 @@ function Main() {
   const tabRef = useRef(tab);
   const subScreenRef = useRef(subScreen);
   const chatLoadedRef = useRef(false);
+  const activeChatRoomIdRef = useRef(null);
+  const lastChatNotifMsgIdRef = useRef(0);
+  const chatNotifBaselineReadyRef = useRef(false);
 
   subScreenRef.current = subScreen;
 
@@ -123,6 +127,8 @@ function Main() {
           setWarningTarget(data.warning_letter_id || null);
           setSubScreen('warning');
         } else if (data.action === 'CHAT_MESSAGE' || data.type === 'CHAT_MESSAGE') {
+          const mid = parseInt(data.message_id, 10) || 0;
+          if (mid > lastChatNotifMsgIdRef.current) lastChatNotifMsgIdRef.current = mid;
           const roomId = data.room_id ? parseInt(data.room_id, 10) : null;
           const senderId = data.sender_id ? parseInt(data.sender_id, 10) : null;
           setChatTarget({ roomId, senderId });
@@ -158,6 +164,10 @@ function Main() {
         sub.remove();
       }
     };
+  }, []);
+
+  const handleActiveRoomIdChange = useCallback((id) => {
+    activeChatRoomIdRef.current = id || null;
   }, []);
 
   const loadDashboard = useCallback(async () => {
@@ -221,6 +231,9 @@ function Main() {
     setRooms([]);
     setTab('dashboard');
     chatLoadedRef.current = false;
+    activeChatRoomIdRef.current = null;
+    lastChatNotifMsgIdRef.current = 0;
+    chatNotifBaselineReadyRef.current = false;
     if (forced) {
       Alert.alert('Sesi Dihentikan', 'Sesi login Anda di GGC Work telah dihentikan oleh Administrator. Silakan login kembali.');
     }
@@ -305,6 +318,25 @@ function Main() {
       const res = await getNotificationsSummary();
       if (res.success && res.data) {
         setFastNotifSummary(res.data);
+        const unreadChat = res.data.latest_unread_chat;
+        const latestId = unreadChat ? parseInt(unreadChat.message_id, 10) || 0 : 0;
+        if (!chatNotifBaselineReadyRef.current) {
+          chatNotifBaselineReadyRef.current = true;
+          lastChatNotifMsgIdRef.current = Math.max(lastChatNotifMsgIdRef.current, latestId);
+        } else if (latestId > lastChatNotifMsgIdRef.current) {
+          lastChatNotifMsgIdRef.current = latestId;
+          const roomId = unreadChat.room_id ? parseInt(unreadChat.room_id, 10) : null;
+          if (!activeChatRoomIdRef.current || activeChatRoomIdRef.current !== roomId) {
+            presentChatNotification({
+              messageId: latestId,
+              roomId,
+              senderId: unreadChat.sender_id ? parseInt(unreadChat.sender_id, 10) : null,
+              senderName: unreadChat.sender_name,
+              content: unreadChat.content,
+              type: unreadChat.type,
+            });
+          }
+        }
       }
     } catch (e) {}
   }, []);
@@ -394,6 +426,11 @@ function Main() {
           return;
         }
         if (data?.action === 'PING_LOCATION' || data?.type === 'PING_LOCATION') return;
+        if (data?.action === 'CHAT_MESSAGE' || data?.type === 'CHAT_MESSAGE') {
+          const mid = parseInt(data?.message_id, 10) || 0;
+          if (mid > lastChatNotifMsgIdRef.current) lastChatNotifMsgIdRef.current = mid;
+          return;
+        }
         try {
           Vibration.vibrate([0, 300, 150, 300]);
         } catch (e) {}
@@ -416,6 +453,8 @@ function Main() {
           return;
         }
         if (data?.action === 'CHAT_MESSAGE' || data?.type === 'CHAT_MESSAGE') {
+          const mid = parseInt(data.message_id, 10) || 0;
+          if (mid > lastChatNotifMsgIdRef.current) lastChatNotifMsgIdRef.current = mid;
           const roomId = data.room_id ? parseInt(data.room_id, 10) : null;
           const senderId = data.sender_id ? parseInt(data.sender_id, 10) : null;
           setChatTarget({ roomId, senderId });
@@ -651,7 +690,7 @@ function Main() {
     if (subScreen === 'contract') {
       return <ContractScreen onBack={() => setSubScreen(null)} />;
     }
-    if (subScreen === 'hr') {
+    if (subScreen === 'hr' && canAccessHrMenu(user)) {
       return <HrScreen key={hrView} initialView={hrView} onBack={() => { setHrView('home'); setSubScreen(null); }} />;
     }
     if (subScreen === 'warning') {
@@ -684,6 +723,7 @@ function Main() {
             onTargetConsumed={() => setChatTarget(null)}
             onMarkRead={markChatRead}
             onActiveRoomChange={setInChatRoom}
+            onActiveRoomIdChange={handleActiveRoomIdChange}
           />
         );
       case 'curhat':
@@ -725,7 +765,7 @@ function Main() {
             onOpenHT={() => setSubScreen('ht')}
             onOpenWarning={() => setSubScreen('warning')}
             onOpenContract={() => setSubScreen('contract')}
-            onOpenHr={(v) => { setHrView(v || 'home'); setSubScreen('hr'); }}
+            onOpenHr={(v) => { if (!canAccessHrMenu(user)) return; setHrView(v || 'home'); setSubScreen('hr'); }}
           />
         );
     }

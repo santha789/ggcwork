@@ -2,6 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { BASE, cookieHeader, getJsonApi, postJsonApi, submitPage } from './api';
 import { getStoredToken } from './attendanceApi';
+import { buildFileFormPart } from './filePart';
 
 async function authHeaders() {
   const token = await getStoredToken();
@@ -24,9 +25,11 @@ export async function uploadMultipart(path, fields = {}, files = {}) {
   Object.entries(fields).forEach(([k, v]) => {
     if (v !== undefined && v !== null) form.append(k, String(v));
   });
-  Object.entries(files).forEach(([k, f]) => {
-    if (f?.uri) form.append(k, { uri: f.uri, name: f.name || 'foto.jpg', type: f.type || 'image/jpeg' });
-  });
+  for (const [k, f] of Object.entries(files)) {
+    if (!f) continue;
+    const part = await buildFileFormPart(f);
+    if (part) form.append(k, part);
+  }
   let res;
   try {
     res = await fetch(BASE + path, {
@@ -35,7 +38,7 @@ export async function uploadMultipart(path, fields = {}, files = {}) {
       body: form,
     });
   } catch (e) {
-    throw new Error('Tidak dapat terhubung ke server. Periksa koneksi internet.');
+    throw new Error('Upload gagal: ' + ((e && e.message) || 'koneksi bermasalah') + '. Periksa koneksi internet.');
   }
   let json = null;
   try {
@@ -119,9 +122,20 @@ export const downloadContractPdf = (c) =>
 
 // ---------------- Mode HR ----------------
 
+/** Menu HR hanya boleh diakses oleh role Superadmin (admin/superadmin), HR, dan IT. */
+export function canAccessHrMenu(user) {
+  if (!user) return false;
+  if (typeof user.is_hr_mode === 'boolean') return user.is_hr_mode;
+  const roles = [
+    ...(Array.isArray(user.roles) ? user.roles : []),
+    ...(user.role ? [user.role] : []),
+  ].map((r) => String(r).toLowerCase());
+  return roles.some((r) => ['admin', 'superadmin', 'hr', 'it'].includes(r));
+}
+
 async function hrGet(path) {
   const json = await getJsonApi('/api/v1/hr' + path, await authHeaders());
-  if (json?.success === false || json?.message === 'Menu ini khusus HR / manajemen.') {
+  if (!json || json.success !== true) {
     throw new Error(json?.message || 'Gagal memuat data.');
   }
   return json;

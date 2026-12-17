@@ -19,6 +19,7 @@ import {
   cancelShiftExchangeRequest,
 } from '../attendanceApi';
 import { MaterialIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Loading, Error } from '../components';
 import { colors } from '../theme';
 import { shiftName, shiftShort } from '../shifts';
@@ -39,6 +40,7 @@ export function getLocalDateStr(d = new Date()) {
 }
 
 export default function ShiftScreen({ user, onBack }) {
+  const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState('calendar'); // 'calendar' | 'exchange'
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -524,7 +526,7 @@ export default function ShiftScreen({ user, onBack }) {
         onRequestClose={() => setExchangeModalOpen(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]}>
             <View style={styles.modalHeader}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.modalTitle}>Pengajuan Tukar Shift</Text>

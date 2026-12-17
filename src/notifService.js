@@ -98,6 +98,35 @@ export async function requestNotifPermission() {
   }
 }
 
+export async function presentChatNotification({ messageId, roomId, senderId, senderName, content, type }) {
+  try {
+    await ensureChannel();
+    return await safeNotif(async (mod) => {
+      const isPing = type === 'ping';
+      await mod.scheduleNotificationAsync({
+        content: {
+          title: isPing ? `🔔 PING!!! dari ${senderName || 'Rekan Kerja'}` : `💬 ${senderName || 'Rekan Kerja'}`,
+          body: content || (isPing ? 'PING!!!' : 'Pesan baru'),
+          data: {
+            action: 'CHAT_MESSAGE',
+            type: 'CHAT_MESSAGE',
+            source: 'local_chat',
+            message_id: messageId != null ? String(messageId) : '',
+            room_id: roomId != null ? String(roomId) : '',
+            sender_id: senderId != null ? String(senderId) : '',
+            sender_name: senderName || '',
+          },
+          sound: 'default',
+          channelId: 'chat_messages',
+        },
+        trigger: null,
+      });
+    }, null);
+  } catch (e) {
+    return null;
+  }
+}
+
 export async function cancelAllReminders() {
   try {
     await safeNotif(async (mod) => {

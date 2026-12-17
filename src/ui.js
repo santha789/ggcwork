@@ -2,7 +2,10 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -10,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from './theme';
 
 export function TopBar({ title, onBack, right }) {
@@ -66,8 +70,15 @@ export function Input(props) {
 export function Select({ value, options, onChange, placeholder = 'Pilih…', searchable }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
+  const insets = useSafeAreaInsets();
+  const bottomGap = Math.max(insets.bottom, 24) + 12;
+  const topGap = Math.max(insets.top, 24) + 16;
   const selected = options.find((o) => String(o.value) === String(value));
   const filtered = q ? options.filter((o) => (o.label + ' ' + (o.sub || '')).toLowerCase().includes(q.toLowerCase())) : options;
+  const close = () => {
+    setOpen(false);
+    setQ('');
+  };
   return (
     <>
       <TouchableOpacity style={ui.input} onPress={() => setOpen(true)}>
@@ -76,40 +87,43 @@ export function Select({ value, options, onChange, placeholder = 'Pilih…', sea
         </Text>
         <MaterialIcons name="arrow-drop-down" size={20} color={colors.muted} />
       </TouchableOpacity>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <View style={ui.backdrop}>
-          <View style={ui.sheet}>
-            <View style={ui.sheetHead}>
-              <Text style={ui.sheetTitle}>{placeholder}</Text>
-              <TouchableOpacity onPress={() => setOpen(false)}>
-                <MaterialIcons name="close" size={20} color={colors.muted} />
-              </TouchableOpacity>
-            </View>
-            {searchable ? <Input value={q} onChangeText={setQ} placeholder="Cari…" style={{ marginBottom: 8 }} /> : null}
-            <FlatList
-              data={filtered}
-              keyExtractor={(o) => String(o.value)}
-              keyboardShouldPersistTaps="handled"
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={ui.option}
-                  onPress={() => {
-                    onChange(item.value, item);
-                    setOpen(false);
-                    setQ('');
-                  }}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={ui.optionText}>{item.label}</Text>
-                    {item.sub ? <Text style={ui.hint}>{item.sub}</Text> : null}
-                  </View>
-                  {String(item.value) === String(value) ? <MaterialIcons name="check" size={18} color={colors.green} /> : null}
+      <Modal visible={open} transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+          <Pressable style={[ui.backdrop, { paddingBottom: bottomGap, paddingTop: topGap, paddingHorizontal: 12 }]} onPress={close}>
+            <Pressable style={ui.sheet} onPress={() => {}}>
+              <View style={ui.sheetHead}>
+                <Text style={ui.sheetTitle}>{placeholder}</Text>
+                <TouchableOpacity onPress={close} hitSlop={8}>
+                  <MaterialIcons name="close" size={22} color={colors.muted} />
                 </TouchableOpacity>
-              )}
-              ListEmptyComponent={<Text style={[ui.hint, { padding: 12 }]}>Tidak ada data</Text>}
-            />
-          </View>
-        </View>
+              </View>
+              {searchable ? <Input value={q} onChangeText={setQ} placeholder="Cari…" style={{ marginBottom: 8 }} /> : null}
+              <FlatList
+                data={filtered}
+                keyExtractor={(o) => String(o.value)}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator
+                contentContainerStyle={{ paddingBottom: 6 }}
+                renderItem={({ item }) => (
+                  <TouchableOpacity
+                    style={ui.option}
+                    onPress={() => {
+                      onChange(item.value, item);
+                      close();
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={ui.optionText}>{item.label}</Text>
+                      {item.sub ? <Text style={ui.hint}>{item.sub}</Text> : null}
+                    </View>
+                    {String(item.value) === String(value) ? <MaterialIcons name="check" size={18} color={colors.green} /> : null}
+                  </TouchableOpacity>
+                )}
+                ListEmptyComponent={<Text style={[ui.hint, { padding: 12 }]}>Tidak ada data</Text>}
+              />
+            </Pressable>
+          </Pressable>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );
@@ -151,8 +165,8 @@ export const ui = StyleSheet.create({
     color: colors.text,
     fontSize: 14,
   },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, maxHeight: '80%' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: colors.card, borderRadius: 20, borderWidth: 1, borderColor: colors.border, padding: 16, maxHeight: '78%' },
   sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
   sheetTitle: { color: colors.text, fontWeight: 'bold', fontSize: 15 },
   option: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.border },

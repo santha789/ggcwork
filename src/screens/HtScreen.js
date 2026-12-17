@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Audio from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 import { htOptions, htSetEnabled, htBroadcast } from '../htApi';
@@ -100,6 +101,7 @@ function pcmToWavBase64(pcmBuffer, sampleRate = 16000, numChannels = 1) {
 }
 
 export default function HtScreen({ user, onBack }) {
+  const insets = useSafeAreaInsets();
   const [options, setOptions] = useState(null);
   const [enabled, setEnabled] = useState(true);
   const [conn, setConn] = useState('off'); // off|connecting|open
@@ -745,7 +747,7 @@ export default function HtScreen({ user, onBack }) {
         <Modal transparent visible animationType="slide" onRequestClose={() => setPickerOpen(false)}>
           <View style={styles.modalRoot}>
             <TouchableOpacity style={styles.modalBackdrop} onPress={() => setPickerOpen(false)} activeOpacity={1} />
-            <View style={styles.modalSheet}>
+            <View style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]}>
               <View style={styles.modalHeader}>
                 <View style={styles.modalTitleCol}>
                   <Text style={styles.modalTitle}>Audience Siaran</Text>
