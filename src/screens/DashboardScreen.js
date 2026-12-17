@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
+import { hrSummary } from '../mobileApi';
+import { HR_MENU } from './HrScreen';
 import { getPage } from '../api';
 import { htOptions } from '../htApi';
 import { getMyWarningLetters } from '../warningLetterApi';
@@ -124,7 +126,9 @@ function QuickCircle({ label, value, icon, color, onPress }) {
   );
 }
 
-export default function DashboardScreen({ user, initial, onNavigate, onOpenAttendance, onOpenShift, onOpenPayroll, onOpenLeave, onOpenPerformance, onOpenAsset, onOpenPoin, onOpenTagihan, onOpenKPI, onOpenPengumuman, onOpenHT, onOpenWarning }) {
+export default function DashboardScreen({ user, initial, onNavigate, onOpenAttendance, onOpenShift, onOpenPayroll, onOpenLeave, onOpenPerformance, onOpenAsset, onOpenPoin, onOpenTagihan, onOpenKPI, onOpenPengumuman, onOpenHT, onOpenWarning, onOpenContract, onOpenHr }) {
+  const isHr = !!(user?.is_management || user?.is_superadmin);
+  const [hrStats, setHrStats] = useState(null);
   const [dash, setDash] = useState(initial || null);
   const [attData, setAttData] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -138,6 +142,7 @@ export default function DashboardScreen({ user, initial, onNavigate, onOpenAtten
   const moreRef = useRef(null);
 
   const load = useCallback(async () => {
+    if (isHr) hrSummary().then((j) => setHrStats(j.data)).catch(() => {});
     try {
       const [d, a, p, annRes] = await Promise.all([
         getPage('/dashboard'),
@@ -418,6 +423,12 @@ export default function DashboardScreen({ user, initial, onNavigate, onOpenAtten
               color={colors.red}
               onPress={onOpenWarning}
             />
+            <QuickCircle
+              label="Kontrak"
+              icon="description"
+              color={colors.purple}
+              onPress={onOpenContract}
+            />
           </View>
         </ScrollView>
       </View>
@@ -426,6 +437,29 @@ export default function DashboardScreen({ user, initial, onNavigate, onOpenAtten
         <View style={[styles.dot, page === 0 && styles.dotActive]} />
         <View style={[styles.dot, page === 1 && styles.dotActive]} />
       </View>
+
+      {isHr ? (
+        <>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={styles.sectionHead}>Menu HR</Text>
+            <TouchableOpacity onPress={() => onOpenHr && onOpenHr('home')}>
+              <Text style={{ color: colors.accentLight, fontSize: 12, fontWeight: '600' }}>Semua ›</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={[styles.quickCard, styles.quickPage]}>
+            {HR_MENU.map((m) => (
+              <QuickCircle
+                key={m.key}
+                label={m.label}
+                value={m.badge && hrStats ? hrStats[m.badge] : 0}
+                icon={m.icon}
+                color={m.color}
+                onPress={() => onOpenHr && onOpenHr(m.key)}
+              />
+            ))}
+          </View>
+        </>
+      ) : null}
     </ScrollView>
   );
 }
@@ -673,5 +707,6 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontWeight: '600',
     fontSize: 11,
+    textAlign: 'center',
   },
 });

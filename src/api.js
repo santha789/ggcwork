@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const BASE = 'https://hrmggc.ggclinkgroup.com';
+export const BASE = 'https://hrmggc.ggclinkgroup.com';
 const JAR_KEY = '@ggcwork/cookie-jar';
 
 let jar = {};
@@ -43,7 +43,7 @@ function saveSetCookies(allHeaders) {
   persistCookieJar();
 }
 
-function cookieHeader() {
+export function cookieHeader() {
   return Object.entries(jar)
     .map(([k, v]) => `${k}=${v}`)
     .join('; ');
@@ -336,8 +336,8 @@ function absoluteLocation(loc) {
   return loc;
 }
 
-export async function submitPage(method, path, body) {
-  const res = await request(method, path, body || {});
+export async function submitPage(method, path, body, extraHeaders) {
+  const res = await request(method, path, body || {}, extraHeaders);
   if (res.status === 419) {
     throw new Error('Sesi berakhir (419). Silakan keluar dan login ulang.');
   }

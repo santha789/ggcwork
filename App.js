@@ -33,6 +33,8 @@ import PoinScreen from './src/screens/PoinScreen';
 import PengumumanScreen from './src/screens/PengumumanScreen';
 import WarningLetterScreen from './src/screens/WarningLetterScreen';
 import ChangePasswordScreen from './src/screens/ChangePasswordScreen';
+import ContractScreen from './src/screens/ContractScreen';
+import HrScreen from './src/screens/HrScreen';
 import { logout, getPage, loadCookieJar, setUnauthorizedCallback, hasStoredSession } from './src/api';
 import { apiLogout } from './src/attendanceApi';
 import { colors } from './src/theme';
@@ -78,6 +80,7 @@ function Main() {
   const [chatTarget, setChatTarget] = useState(null);
   const [curhatTarget, setCurhatTarget] = useState(null);
   const [warningTarget, setWarningTarget] = useState(null);
+  const [hrView, setHrView] = useState('home');
   const [inChatRoom, setInChatRoom] = useState(false);
   const [initializing, setInitializing] = useState(true);
   const [htTalkers, setHtTalkers] = useState([]);
@@ -104,6 +107,18 @@ function Main() {
           setSubScreen('attendance');
         } else if (data.action === 'OFFICIAL_ANNOUNCEMENT' || data.type === 'OFFICIAL_ANNOUNCEMENT') {
           setSubScreen('pengumuman');
+        } else if (data.action === 'HR_LEAVE' || data.type === 'HR_LEAVE') {
+          setHrView('leaves');
+          setSubScreen('hr');
+        } else if (data.action === 'HR_SHIFT_EXCHANGE' || data.type === 'HR_SHIFT_EXCHANGE') {
+          setHrView('shifts');
+          setSubScreen('hr');
+        } else if (data.action === 'CONTRACT_SIGN' || data.type === 'CONTRACT_SIGN') {
+          setSubScreen('contract');
+        } else if (data.action === 'LEAVE_STATUS' || data.type === 'LEAVE_STATUS') {
+          setSubScreen('leave');
+        } else if (data.action === 'SHIFT_EXCHANGE_STATUS' || data.type === 'SHIFT_EXCHANGE_STATUS') {
+          setSubScreen('shift');
         } else if (data.action === 'WARNING_LETTER' || data.type === 'WARNING_LETTER') {
           setWarningTarget(data.warning_letter_id || null);
           setSubScreen('warning');
@@ -633,6 +648,12 @@ function Main() {
         />
       );
     }
+    if (subScreen === 'contract') {
+      return <ContractScreen onBack={() => setSubScreen(null)} />;
+    }
+    if (subScreen === 'hr') {
+      return <HrScreen key={hrView} initialView={hrView} onBack={() => { setHrView('home'); setSubScreen(null); }} />;
+    }
     if (subScreen === 'warning') {
       return (
         <WarningLetterScreen
@@ -681,6 +702,7 @@ function Main() {
           <ProfileScreen
             user={user}
             onChangePassword={() => setSubScreen('changepass')}
+            onOpenContract={() => setSubScreen('contract')}
             onLogout={handleLogout}
           />
         );
@@ -702,6 +724,8 @@ function Main() {
             onOpenPengumuman={() => setSubScreen('pengumuman')}
             onOpenHT={() => setSubScreen('ht')}
             onOpenWarning={() => setSubScreen('warning')}
+            onOpenContract={() => setSubScreen('contract')}
+            onOpenHr={(v) => { setHrView(v || 'home'); setSubScreen('hr'); }}
           />
         );
     }

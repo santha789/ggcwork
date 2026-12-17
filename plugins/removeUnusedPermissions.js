@@ -1,6 +1,11 @@
 const { withAndroidManifest } = require('@expo/config-plugins');
 
-const PERMISSIONS_TO_REMOVE = ['android.permission.ACTIVITY_RECOGNITION'];
+// READ_MEDIA_*: galeri memakai Android Photo Picker (tanpa izin) — hindari kebijakan izin foto Google Play.
+const PERMISSIONS_TO_REMOVE = [
+  'android.permission.ACTIVITY_RECOGNITION',
+  'android.permission.READ_MEDIA_IMAGES',
+  'android.permission.READ_MEDIA_VIDEO',
+];
 
 const ACTIVITIES_ORIENTATION_UNSPECIFIED = [
   'com.google.mlkit.vision.codescanner.internal.GmsBarcodeScanningDelegateActivity',

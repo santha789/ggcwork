@@ -1,5 +1,10 @@
+import { useState } from 'react';
+import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
 import {
+  ActivityIndicator,
   Alert,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,6 +13,13 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors, APP_VERSION } from '../theme';
+import { BASE } from '../api';
+import { uploadAvatar } from '../mobileApi';
+
+function absUrl(u) {
+  if (!u) return null;
+  return u.startsWith('http') ? u : BASE + u;
+}
 
 function InfoRow({ icon, label, value }) {
   return (
@@ -48,7 +60,44 @@ function ActionRow({ icon, label, hint, danger, onPress }) {
   );
 }
 
-export default function ProfileScreen({ user, onChangePassword, onLogout }) {
+export default function ProfileScreen({ user, onChangePassword, onLogout, onOpenContract }) {
+  const [avatar, setAvatar] = useState(absUrl(user.avatar));
+  const [uploading, setUploading] = useState(false);
+
+  async function choosePhoto(fromCamera) {
+    const perm = fromCamera
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : Platform.OS === 'android'
+      ? { granted: true } // Android Photo Picker tidak memerlukan izin
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Izin diperlukan', 'Izinkan akses ' + (fromCamera ? 'kamera' : 'galeri') + ' untuk mengganti foto profil.');
+      return;
+    }
+    const opts = { mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [1, 1] };
+    const res = fromCamera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+    if (res.canceled || !res.assets?.length) return;
+    const a = res.assets[0];
+    setUploading(true);
+    try {
+      const json = await uploadAvatar({ uri: a.uri, name: a.fileName || 'avatar.jpg', type: a.mimeType || 'image/jpeg' });
+      setAvatar(json.avatar + '?t=' + Date.now());
+      user.avatar = json.avatar;
+    } catch (e) {
+      Alert.alert('Gagal', e.message);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function changeAvatar() {
+    Alert.alert('Foto Profil', 'Ambil foto baru atau pilih dari galeri.', [
+      { text: 'Kamera', onPress: () => choosePhoto(true) },
+      { text: 'Galeri', onPress: () => choosePhoto(false) },
+      { text: 'Batal', style: 'cancel' },
+    ]);
+  }
+
   const initials = (user.fullname || 'G')
     .split(' ')
     .slice(0, 2)
@@ -71,9 +120,16 @@ export default function ProfileScreen({ user, onChangePassword, onLogout }) {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.headerCard}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initials}</Text>
-        </View>
+        <TouchableOpacity style={styles.avatar} onPress={changeAvatar} activeOpacity={0.8} disabled={uploading}>
+          {avatar ? (
+            <Image source={{ uri: avatar }} style={styles.avatarImg} />
+          ) : (
+            <Text style={styles.avatarText}>{initials}</Text>
+          )}
+          <View style={styles.avatarEdit}>
+            {uploading ? <ActivityIndicator size="small" color="#fff" /> : <MaterialIcons name="photo-camera" size={13} color="#fff" />}
+          </View>
+        </TouchableOpacity>
         <Text style={styles.name}>{user.fullname}</Text>
         <Text style={styles.position}>
           {user.position?.name || user.position || 'Karyawan'}
@@ -111,6 +167,14 @@ export default function ProfileScreen({ user, onChangePassword, onLogout }) {
       </View>
 
       <View style={styles.card}>
+        {onOpenContract ? (
+          <ActionRow
+            icon="description"
+            label="Kontrak Kerja"
+            hint="Lihat, unduh & tanda tangani kontrak"
+            onPress={onOpenContract}
+          />
+        ) : null}
         <ActionRow
           icon="lock"
           label="Ganti Kata Sandi"
@@ -169,6 +233,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 6,
+  },
+  avatarImg: { width: 76, height: 76, borderRadius: 38 },
+  avatarEdit: {
+    position: 'absolute', right: -2, bottom: -2, width: 26, height: 26, borderRadius: 13,
+    backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 2, borderColor: colors.card,
   },
   avatarText: {
     color: colors.accentLight,

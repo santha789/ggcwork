@@ -38,7 +38,7 @@ export default function PayrollScreen({ user, onBack }) {
 
   const load = useCallback(async (m, y) => {
     try {
-      const props = await getPage(`/payroll?month=${m}&year=${y}`);
+      const props = await getPage(`/payroll?month=${m}&year=${y}&mine=1`);
       setData(props);
       setError('');
     } catch (e) {

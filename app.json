@@ -2,7 +2,7 @@
   "expo": {
     "name": "GGC Work",
     "slug": "ggcwork",
-    "version": "1.0.36",
+    "version": "1.0.37",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -37,8 +37,7 @@
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"
       ],
-      "softwareKeyboardLayoutMode": "resize",
-      "edgeToEdge": true
+      "softwareKeyboardLayoutMode": "resize"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -87,6 +86,16 @@
         "expo-audio",
         {
           "microphonePermission": "Izinkan GGC Work mengakses mikrofon untuk siaran HT realtime."
+        }
+      ],
+      "expo-asset",
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "GGC Work membutuhkan akses foto untuk melampirkan surat dokter dan foto profil.",
+          "cameraPermission": "GGC Work membutuhkan kamera untuk memotret surat dokter dan foto profil.",
+          "microphonePermission": false
         }
       ]
     ],

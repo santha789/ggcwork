@@ -12,7 +12,11 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
-import { getPage, postPage } from '../api';
+import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
+import { Alert, Image } from 'react-native';
+import { getPage } from '../api';
+import { submitLeave, downloadLeaveDocument } from '../mobileApi';
 import { Loading, Error } from '../components';
 import { colors } from '../theme';
 
@@ -51,6 +55,41 @@ function todayISO() {
   return toISO(new Date());
 }
 
+function daysAgoISO(n) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return toISO(d);
+}
+
+const isAnnualType = (t) => (t?.name || '').trim().toLowerCase() === 'cuti tahunan';
+const isSickType = (t) => (t?.name || '').toLowerCase().includes('sakit');
+
+function ruleText(t) {
+  if (!t) return '';
+  if (isAnnualType(t)) return 'Cuti tahunan hanya 1 hari per bulan (maks 12 hari/tahun). Jatah bulan yang tidak diambil akan dibayarkan di slip gaji.';
+  if (isSickType(t)) return 'Wajib foto surat dokter. Maks 3 hari per bulan — lebih dari itu tetap bisa diajukan dan akan ditinjau HR.';
+  if (t.requires_document) return 'Tipe cuti ini wajib melampirkan foto dokumen pendukung.';
+  if (t.max_days_per_year) return `Maksimal ${t.max_days_per_year} hari per tahun.`;
+  return '';
+}
+
+async function pickPhoto(fromCamera) {
+  const perm = fromCamera
+    ? await ImagePicker.requestCameraPermissionsAsync()
+    : Platform.OS === 'android'
+      ? { granted: true } // Android Photo Picker tidak memerlukan izin
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!perm.granted) {
+    Alert.alert('Izin diperlukan', fromCamera ? 'Izinkan akses kamera untuk memotret surat dokter.' : 'Izinkan akses galeri untuk memilih foto.');
+    return null;
+  }
+  const opts = { mediaTypes: ['images'], quality: 0.6, allowsEditing: false };
+  const res = fromCamera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+  if (res.canceled || !res.assets?.length) return null;
+  const a = res.assets[0];
+  return { uri: a.uri, name: a.fileName || 'surat-dokter.jpg', type: a.mimeType || 'image/jpeg' };
+}
+
 function fmtID(iso) {
   if (!iso) return '-';
   const parts = String(iso).split('T')[0].split('-');
@@ -67,7 +106,8 @@ export default function LeaveScreen({ onBack }) {
 
   const load = useCallback(async () => {
     try {
-      const props = await getPage('/leave');
+      // ?mine=1: daftar cuti milik sendiri (akun HR juga), persetujuan ada di Mode HR
+      const props = await getPage('/leave?mine=1');
       setData(props);
       setError('');
     } catch (e) {
@@ -127,7 +167,7 @@ export default function LeaveScreen({ onBack }) {
         >
           <Text style={styles.balanceTitle}>Saldo Cuti Tahunan</Text>
           <Text style={styles.balanceValue}>
-            {balance.remaining ?? '-'}
+            {balance.remaining_days ?? balance.remaining ?? '-'}
             <Text style={styles.balanceUnit}> hari tersisa</Text>
           </Text>
           <Text style={styles.balanceSub}>
@@ -198,6 +238,21 @@ function LeaveCard({ item }) {
       {item.reason ? (
         <Text style={styles.cardReason}>{item.reason}</Text>
       ) : null}
+      {item.exceeds_limit ? (
+        <View style={[styles.hrdNote, { backgroundColor: colors.yellow + '18' }]}>
+          <MaterialIcons name="warning" size={13} color={colors.yellow} />
+          <Text style={[styles.hrdNoteText, { color: colors.yellow }]}>{item.limit_note || 'Melebihi batas — ditinjau HR'}</Text>
+        </View>
+      ) : null}
+      {item.has_document ? (
+        <TouchableOpacity
+          style={[styles.hrdNote, { backgroundColor: colors.accent + '18' }]}
+          onPress={() => downloadLeaveDocument(item).catch((e) => Alert.alert('Gagal', e.message))}
+        >
+          <MaterialIcons name="attach-file" size={13} color={colors.accentLight} />
+          <Text style={styles.hrdNoteText}>Lihat lampiran</Text>
+        </TouchableOpacity>
+      ) : null}
       {item.notes ? (
         <View style={styles.hrdNote}>
           <MaterialIcons name="comment" size={13} color={colors.accentLight} />
@@ -213,6 +268,7 @@ function LeaveFormModal({ visible, leaveTypes, onClose, onSubmitted }) {
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [reason, setReason] = useState('');
+  const [photo, setPhoto] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState('');
 
@@ -224,9 +280,18 @@ function LeaveFormModal({ visible, leaveTypes, onClose, onSubmitted }) {
       setStart('');
       setEnd('');
       setReason('');
+      setPhoto(null);
       setErr('');
     }
   }, [visible]);
+
+  // Cuti tahunan selalu 1 hari: tanggal selesai = tanggal mulai
+  useEffect(() => {
+    if (isAnnualType(selectedType) && start) setEnd(start);
+  }, [typeId, start]);
+
+  const needsPhoto = !!selectedType?.requires_document;
+  const minStart = isSickType(selectedType) ? daysAgoISO(7) : todayISO();
 
   async function submit() {
     setErr('');
@@ -250,23 +315,17 @@ function LeaveFormModal({ visible, leaveTypes, onClose, onSubmitted }) {
       setErr('Isi alasan cuti.');
       return;
     }
+    if (needsPhoto && !photo) {
+      setErr(isSickType(selectedType) ? 'Lampirkan foto surat dokter.' : 'Lampirkan foto dokumen pendukung.');
+      return;
+    }
     setSubmitting(true);
     try {
-      const props = await postPage('/leave', {
-        leave_type_id: typeId,
-        start_date: start,
-        end_date: end,
-        reason: reason.trim(),
-      });
-      const errs = props.errors || {};
-      if (errs && Object.keys(errs).length) {
-        const key = Object.keys(errs)[0];
-        const val = errs[key];
-        setErr((Array.isArray(val) ? val[0] : val) || 'Gagal mengirim pengajuan.');
-        setSubmitting(false);
-        return;
-      }
-      onSubmitted(props.flash?.success || 'Pengajuan cuti berhasil dikirim.');
+      const json = await submitLeave(
+        { leave_type_id: typeId, start_date: start, end_date: end, reason: reason.trim() },
+        photo
+      );
+      onSubmitted(json?.message || 'Pengajuan cuti berhasil dikirim.');
       onClose();
     } catch (e) {
       setErr(e.message || 'Gagal mengirim pengajuan.');
@@ -313,7 +372,7 @@ function LeaveFormModal({ visible, leaveTypes, onClose, onSubmitted }) {
                       </Text>
                       <Text style={styles.typeMeta}>
                         {t.is_paid ? 'Berbayar' : 'Tidak berbayar'} • maks{' '}
-                        {t.max_days_per_year ?? '-'} hari
+                        {t.max_days_per_month ? `${t.max_days_per_month} hari/bulan` : `${t.max_days_per_year ?? '-'} hari/tahun`}
                       </Text>
                     </View>
                     {active ? (
@@ -332,20 +391,24 @@ function LeaveFormModal({ visible, leaveTypes, onClose, onSubmitted }) {
               </Text>
             )}
 
-            {selectedType?.requires_document ? (
-              <Text style={styles.docNote}>
-                * Tipe cuti ini memerlukan dokumen pendukung / surat keterangan.
-              </Text>
+            {selectedType ? (
+              <Text style={styles.docNote}>* {ruleText(selectedType)}</Text>
             ) : null}
 
             <View style={styles.dateRow}>
               <View style={styles.dateFieldWrap}>
                 <Text style={styles.fieldLabel}>Mulai</Text>
-                <DateField value={start} minDate={todayISO()} onChange={setStart} />
+                <DateField value={start} minDate={minStart} onChange={setStart} />
               </View>
               <View style={styles.dateFieldWrap}>
                 <Text style={styles.fieldLabel}>Selesai</Text>
-                <DateField value={end} minDate={start || todayISO()} onChange={setEnd} />
+                {isAnnualType(selectedType) ? (
+                  <View style={styles.dateInput}>
+                    <Text style={styles.dateInputText}>{start ? fmtID(start) : '1 hari'}</Text>
+                  </View>
+                ) : (
+                  <DateField value={end} minDate={start || minStart} onChange={setEnd} />
+                )}
               </View>
             </View>
 
@@ -360,6 +423,33 @@ function LeaveFormModal({ visible, leaveTypes, onClose, onSubmitted }) {
               numberOfLines={3}
               maxLength={1000}
             />
+
+            {needsPhoto ? (
+              <>
+                <Text style={styles.fieldLabel}>
+                  {isSickType(selectedType) ? 'Foto Surat Dokter *' : 'Foto Dokumen Pendukung *'}
+                </Text>
+                {photo ? (
+                  <View style={styles.photoWrap}>
+                    <Image source={{ uri: photo.uri }} style={styles.photoPreview} resizeMode="cover" />
+                    <TouchableOpacity style={styles.photoRemove} onPress={() => setPhoto(null)}>
+                      <MaterialIcons name="close" size={16} color="#fff" />
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View style={styles.photoBtns}>
+                    <TouchableOpacity style={styles.photoBtn} onPress={async () => { const p = await pickPhoto(true); if (p) setPhoto(p); }}>
+                      <MaterialIcons name="photo-camera" size={18} color={colors.accentLight} />
+                      <Text style={styles.photoBtnText}>Kamera</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.photoBtn} onPress={async () => { const p = await pickPhoto(false); if (p) setPhoto(p); }}>
+                      <MaterialIcons name="photo-library" size={18} color={colors.accentLight} />
+                      <Text style={styles.photoBtnText}>Galeri</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </>
+            ) : null}
 
             {err ? <Text style={styles.formErr}>{err}</Text> : null}
 
@@ -384,7 +474,7 @@ function LeaveFormModal({ visible, leaveTypes, onClose, onSubmitted }) {
   );
 }
 
-function DateField({ value, minDate, onChange }) {
+export function DateField({ value, minDate, onChange }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -897,5 +987,17 @@ const styles = StyleSheet.create({
   },
   calDayDis: {
     color: colors.muted,
+  },
+  photoBtns: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  photoBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed',
+  },
+  photoBtnText: { color: colors.accentLight, fontWeight: '600', fontSize: 13 },
+  photoWrap: { marginBottom: 12, borderRadius: 12, overflow: 'hidden' },
+  photoPreview: { width: '100%', height: 180, borderRadius: 12 },
+  photoRemove: {
+    position: 'absolute', top: 8, right: 8, width: 28, height: 28, borderRadius: 14,
+    backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center',
   },
 });
