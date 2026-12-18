@@ -35,7 +35,7 @@ import WarningLetterScreen from './src/screens/WarningLetterScreen';
 import ChangePasswordScreen from './src/screens/ChangePasswordScreen';
 import ContractScreen from './src/screens/ContractScreen';
 import HrScreen from './src/screens/HrScreen';
-import { canAccessHrMenu } from './src/mobileApi';
+import { canAccessHrMenu, isPklOrMagang } from './src/mobileApi';
 import { logout, getPage, loadCookieJar, setUnauthorizedCallback, hasStoredSession } from './src/api';
 import { apiLogout } from './src/attendanceApi';
 import { colors } from './src/theme';
@@ -56,6 +56,17 @@ const TABS = [
   { key: 'absen', label: 'Absen', icon: 'fingerprint', main: true },
   { key: 'curhat', label: 'Curhat', icon: 'groups' },
   { key: 'profile', label: 'Profil', icon: 'person' },
+];
+
+// Menu khusus role PKL / Magang: Absensi, HT, Jadwal Shift, Performa, Profil, Chat, Curhat.
+const PKL_ALLOWED_SUBSCREENS = ['attendance', 'shift', 'performance', 'ht', 'changepass'];
+const PKL_BLOCKED_NOTIF_TYPES = [
+  'OFFICIAL_ANNOUNCEMENT',
+  'HR_LEAVE',
+  'HR_SHIFT_EXCHANGE',
+  'CONTRACT_SIGN',
+  'LEAVE_STATUS',
+  'WARNING_LETTER',
 ];
 
 export default function App() {
@@ -92,6 +103,7 @@ function Main() {
   const activeChatRoomIdRef = useRef(null);
   const lastChatNotifMsgIdRef = useRef(0);
   const chatNotifBaselineReadyRef = useRef(false);
+  const pklRestrictedRef = useRef(false);
 
   subScreenRef.current = subScreen;
 
@@ -101,12 +113,23 @@ function Main() {
     );
   }, []);
 
+  useEffect(() => {
+    const restricted = isPklOrMagang(user);
+    pklRestrictedRef.current = restricted;
+    if (restricted) {
+      setSubScreen((prev) => (prev && !PKL_ALLOWED_SUBSCREENS.includes(prev) ? null : prev));
+    }
+  }, [user]);
+
   // Handle incoming push notification click (cold-start & background)
   useEffect(() => {
     let sub = null;
     safeNotif(async (mod) => {
       const handleData = (data) => {
         if (!data) return;
+        if (pklRestrictedRef.current && PKL_BLOCKED_NOTIF_TYPES.includes(data.action || data.type)) {
+          return;
+        }
         if (data.action === 'ATTENDANCE_CHECKOUT_REMINDER' || data.type === 'attendance') {
           setSubScreen('attendance');
         } else if (data.action === 'OFFICIAL_ANNOUNCEMENT' || data.type === 'OFFICIAL_ANNOUNCEMENT') {
@@ -535,6 +558,8 @@ function Main() {
     );
   }
 
+  const pklRestricted = isPklOrMagang(user);
+
   const hour = new Date().getHours();
   const notifList = dashData
     ? computeNotifications({
@@ -585,6 +610,9 @@ function Main() {
   };
 
   const openFromNotif = (n) => {
+    if (pklRestricted && !['chat', 'curhat', 'checkout', 'performance'].includes(n.type)) {
+      return;
+    }
     if (n.type === 'chat') {
       setChatTarget(n.room?.id || n.partner?.id || null);
       setCurhatTarget(null);
@@ -611,22 +639,27 @@ function Main() {
   };
 
   const renderScreen = () => {
-    if (subScreen === 'attendance') {
+    const activeSub =
+      pklRestricted && subScreen && !PKL_ALLOWED_SUBSCREENS.includes(subScreen)
+        ? null
+        : subScreen;
+
+    if (activeSub === 'attendance') {
       return <AttendanceScreen user={user} onBack={() => setSubScreen(null)} />;
     }
-    if (subScreen === 'shift') {
+    if (activeSub === 'shift') {
       return <ShiftScreen user={user} onBack={() => setSubScreen(null)} />;
     }
-    if (subScreen === 'payroll') {
+    if (activeSub === 'payroll') {
       return <PayrollScreen user={user} onBack={() => setSubScreen(null)} />;
     }
-    if (subScreen === 'leave') {
+    if (activeSub === 'leave') {
       return <LeaveScreen onBack={() => setSubScreen(null)} />;
     }
-    if (subScreen === 'performance') {
+    if (activeSub === 'performance') {
       return <PerformanceScreen onBack={() => setSubScreen(null)} />;
     }
-    if (subScreen === 'asset') {
+    if (activeSub === 'asset') {
       return (
         <PlaceholderScreen
           title="Asset"
@@ -636,14 +669,14 @@ function Main() {
         />
       );
     }
-    if (subScreen === 'poin') {
+    if (activeSub === 'poin') {
       return (
         <PoinScreen
           onBack={() => setSubScreen(null)}
         />
       );
     }
-    if (subScreen === 'tagihan') {
+    if (activeSub === 'tagihan') {
       return (
         <PlaceholderScreen
           title="Tagihan"
@@ -653,7 +686,7 @@ function Main() {
         />
       );
     }
-    if (subScreen === 'kpi') {
+    if (activeSub === 'kpi') {
       return (
         <PlaceholderScreen
           title="KPI"
@@ -663,7 +696,7 @@ function Main() {
         />
       );
     }
-    if (subScreen === 'notifications') {
+    if (activeSub === 'notifications') {
       return (
         <NotificationsScreen
           dashboard={dashData}
@@ -678,7 +711,7 @@ function Main() {
         />
       );
     }
-    if (subScreen === 'changepass') {
+    if (activeSub === 'changepass') {
       return (
         <ChangePasswordScreen
           fromProfile
@@ -687,13 +720,13 @@ function Main() {
         />
       );
     }
-    if (subScreen === 'contract') {
+    if (activeSub === 'contract') {
       return <ContractScreen onBack={() => setSubScreen(null)} />;
     }
-    if (subScreen === 'hr' && canAccessHrMenu(user)) {
+    if (activeSub === 'hr' && canAccessHrMenu(user)) {
       return <HrScreen key={hrView} initialView={hrView} onBack={() => { setHrView('home'); setSubScreen(null); }} />;
     }
-    if (subScreen === 'warning') {
+    if (activeSub === 'warning') {
       return (
         <WarningLetterScreen
           user={user}
@@ -705,10 +738,10 @@ function Main() {
         />
       );
     }
-    if (subScreen === 'pengumuman') {
+    if (activeSub === 'pengumuman') {
       return <PengumumanScreen onBack={() => setSubScreen(null)} />;
     }
-    if (subScreen === 'ht') {
+    if (activeSub === 'ht') {
       return <HtScreen user={user} onBack={() => setSubScreen(null)} />;
     }
     switch (tab) {
@@ -742,7 +775,7 @@ function Main() {
           <ProfileScreen
             user={user}
             onChangePassword={() => setSubScreen('changepass')}
-            onOpenContract={() => setSubScreen('contract')}
+            onOpenContract={pklRestricted ? undefined : () => setSubScreen('contract')}
             onLogout={handleLogout}
           />
         );
@@ -764,7 +797,7 @@ function Main() {
             onOpenPengumuman={() => setSubScreen('pengumuman')}
             onOpenHT={() => setSubScreen('ht')}
             onOpenWarning={() => setSubScreen('warning')}
-            onOpenContract={() => setSubScreen('contract')}
+            onOpenContract={pklRestricted ? undefined : () => setSubScreen('contract')}
             onOpenHr={(v) => { if (!canAccessHrMenu(user)) return; setHrView(v || 'home'); setSubScreen('hr'); }}
           />
         );
@@ -820,20 +853,22 @@ function Main() {
                 </Text>
               </View>
             </View>
-            <TouchableOpacity
-              style={styles.notifBtn}
-              onPress={() => setSubScreen('notifications')}
-              activeOpacity={0.7}
-            >
-              <MaterialIcons name="notifications" size={20} color="#e0e7ff" />
-              {notifCount > 0 ? (
-                <View style={styles.notifBadge}>
-                  <Text style={styles.notifBadgeText}>
-                    {notifCount > 9 ? '9+' : notifCount}
-                  </Text>
-                </View>
-              ) : null}
-            </TouchableOpacity>
+            {!pklRestricted ? (
+              <TouchableOpacity
+                style={styles.notifBtn}
+                onPress={() => setSubScreen('notifications')}
+                activeOpacity={0.7}
+              >
+                <MaterialIcons name="notifications" size={20} color="#e0e7ff" />
+                {notifCount > 0 ? (
+                  <View style={styles.notifBadge}>
+                    <Text style={styles.notifBadgeText}>
+                      {notifCount > 9 ? '9+' : notifCount}
+                    </Text>
+                  </View>
+                ) : null}
+              </TouchableOpacity>
+            ) : null}
           </View>
         </LinearGradient>
       ) : null}

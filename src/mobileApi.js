@@ -133,6 +133,17 @@ export function canAccessHrMenu(user) {
   return roles.some((r) => ['admin', 'superadmin', 'hr', 'it'].includes(r));
 }
 
+/** Akun PKL / Magang / Intern hanya boleh membuka menu terbatas. */
+export function isPklOrMagang(user) {
+  if (!user) return false;
+  if (typeof user.is_pkl_magang === 'boolean') return user.is_pkl_magang;
+  const roles = [
+    ...(Array.isArray(user.roles) ? user.roles : []),
+    ...(user.role ? [user.role] : []),
+  ].map((r) => String(r).toLowerCase());
+  return roles.some((r) => ['pkl', 'magang', 'intern'].includes(r));
+}
+
 async function hrGet(path) {
   const json = await getJsonApi('/api/v1/hr' + path, await authHeaders());
   if (!json || json.success !== true) {

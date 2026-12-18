@@ -1,6 +1,6 @@
 {
   "name": "ggcwork",
-  "version": "1.0.39",
+  "version": "1.0.40",
   "main": "index.js",
   "dependencies": {
     "@expo/ngrok": "^4.1.3",

@@ -2,7 +2,7 @@
   "expo": {
     "name": "GGC Work",
     "slug": "ggcwork",
-    "version": "1.0.39",
+    "version": "1.0.40",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "com.ggclink.ggcwork",
-      "versionCode": 34,
+      "versionCode": 35,
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#0f172a",

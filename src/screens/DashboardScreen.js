@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
-import { canAccessHrMenu, hrSummary } from '../mobileApi';
+import { canAccessHrMenu, hrSummary, isPklOrMagang } from '../mobileApi';
 import { HR_MENU } from './HrScreen';
 import { getPage } from '../api';
 import { htOptions } from '../htApi';
@@ -128,6 +128,7 @@ function QuickCircle({ label, value, icon, color, onPress }) {
 
 export default function DashboardScreen({ user, initial, onNavigate, onOpenAttendance, onOpenShift, onOpenPayroll, onOpenLeave, onOpenPerformance, onOpenAsset, onOpenPoin, onOpenTagihan, onOpenKPI, onOpenPengumuman, onOpenHT, onOpenWarning, onOpenContract, onOpenHr }) {
   const isHr = canAccessHrMenu(user);
+  const restricted = isPklOrMagang(user);
   const [hrStats, setHrStats] = useState(null);
   const [dash, setDash] = useState(initial || null);
   const [attData, setAttData] = useState(null);
@@ -148,28 +149,38 @@ export default function DashboardScreen({ user, initial, onNavigate, onOpenAtten
         getPage('/dashboard'),
         getPage('/attendance/summary'),
         getPage('/profile'),
-        getPage('/announcements').catch(() => ({ announcements: [] })),
+        restricted
+          ? Promise.resolve({ announcements: [] })
+          : getPage('/announcements').catch(() => ({ announcements: [] })),
       ]);
       setDash(d);
       setAttData({ ...a, myId: user?.id });
       setProfile(p.userProfile || null);
 
-      const readRaw = await AsyncStorage.getItem('@ggcwork/read_announcements');
-      const readIds = readRaw ? JSON.parse(readRaw) : [];
-      const annList = (annRes?.announcements || []).map((i) => ({
-        ...i,
-        is_read: i.is_read || readIds.includes(String(i.id)),
-      }));
-      setAnnouncements(annList);
+      if (restricted) {
+        setAnnouncements([]);
+      } else {
+        const readRaw = await AsyncStorage.getItem('@ggcwork/read_announcements');
+        const readIds = readRaw ? JSON.parse(readRaw) : [];
+        const annList = (annRes?.announcements || []).map((i) => ({
+          ...i,
+          is_read: i.is_read || readIds.includes(String(i.id)),
+        }));
+        setAnnouncements(annList);
+      }
       setError('');
     } catch (e) {
       setError(e.message);
     }
-    try {
-      const sp = await getMyWarningLetters();
-      setUnreadSpCount(sp?.unacknowledged_count || 0);
-    } catch (e) {
-      // endpoint SP opsional (server lama) -> abaikan
+    if (!restricted) {
+      try {
+        const sp = await getMyWarningLetters();
+        setUnreadSpCount(sp?.unacknowledged_count || 0);
+      } catch (e) {
+        // endpoint SP opsional (server lama) -> abaikan
+      }
+    } else {
+      setUnreadSpCount(0);
     }
     try {
       const htData = await htOptions();
@@ -177,7 +188,7 @@ export default function DashboardScreen({ user, initial, onNavigate, onOpenAtten
     } catch (e) {
       setHtAvailable(true);
     }
-  }, [user]);
+  }, [user, isHr, restricted]);
 
   useEffect(() => {
     if (initial) setDash(initial);
@@ -202,7 +213,7 @@ export default function DashboardScreen({ user, initial, onNavigate, onOpenAtten
     ? computeMyStats(attData)
     : { month: 0, year: 0, scheduled: 0, hadir: 0, telat: 0, alpha: 0, cuti: 0, pct: 0 };
   const pendingLeaves = dash.pendingLeaves || [];
-  const kontrak = contractInfo(profile);
+  const kontrak = restricted ? null : contractInfo(profile);
   const unreadAnnouncements = (announcements || []).filter((i) => !i.is_read);
   const unreadAnnouncementsCount = unreadAnnouncements.length;
   const latestUnread = unreadAnnouncements[0];
@@ -279,7 +290,7 @@ export default function DashboardScreen({ user, initial, onNavigate, onOpenAtten
         )}
       </LinearGradient>
 
-      {unreadAnnouncementsCount > 0 && (
+      {!restricted && unreadAnnouncementsCount > 0 && (
         <TouchableOpacity
           style={styles.announcementCard}
           onPress={onOpenPengumuman}
@@ -346,19 +357,23 @@ export default function DashboardScreen({ user, initial, onNavigate, onOpenAtten
               color={colors.yellow}
               onPress={onOpenShift}
             />
-            <QuickCircle
-              label="Slip Gaji"
-              icon="receipt-long"
-              color={colors.green}
-              onPress={onOpenPayroll}
-            />
-            <QuickCircle
-              label="Cuti"
-              value={pendingLeaves.length}
-              icon="flight-takeoff"
-              color={colors.accentLight}
-              onPress={onOpenLeave}
-            />
+            {!restricted ? (
+              <QuickCircle
+                label="Slip Gaji"
+                icon="receipt-long"
+                color={colors.green}
+                onPress={onOpenPayroll}
+              />
+            ) : null}
+            {!restricted ? (
+              <QuickCircle
+                label="Cuti"
+                value={pendingLeaves.length}
+                icon="flight-takeoff"
+                color={colors.accentLight}
+                onPress={onOpenLeave}
+              />
+            ) : null}
             <QuickCircle
               label="Performa"
               icon="emoji-events"
@@ -384,59 +399,63 @@ export default function DashboardScreen({ user, initial, onNavigate, onOpenAtten
               onPress={() => onNavigate && onNavigate('curhat')}
             />
           </View>
-          <View style={[styles.quickPage, { width: pageW || '100%' }]}>
-            <QuickCircle
-              label="Pengumuman"
-              value={unreadAnnouncementsCount}
-              icon="campaign"
-              color={colors.red}
-              onPress={onOpenPengumuman}
-            />
-            <QuickCircle
-              label="Asset"
-              icon="inventory-2"
-              color={colors.accentLight}
-              onPress={onOpenAsset}
-            />
-            <QuickCircle
-              label="Poin"
-              icon="stars"
-              color={colors.yellow}
-              onPress={onOpenPoin}
-            />
-            <QuickCircle
-              label="Tagihan"
-              icon="receipt"
-              color={colors.red}
-              onPress={onOpenTagihan}
-            />
-            <QuickCircle
-              label="KPI"
-              icon="track-changes"
-              color={colors.emerald}
-              onPress={onOpenKPI}
-            />
-            <QuickCircle
-              label="Surat SP"
-              value={unreadSpCount}
-              icon="gavel"
-              color={colors.red}
-              onPress={onOpenWarning}
-            />
-            <QuickCircle
-              label="Kontrak"
-              icon="description"
-              color={colors.purple}
-              onPress={onOpenContract}
-            />
-          </View>
+          {!restricted ? (
+            <View style={[styles.quickPage, { width: pageW || '100%' }]}>
+              <QuickCircle
+                label="Pengumuman"
+                value={unreadAnnouncementsCount}
+                icon="campaign"
+                color={colors.red}
+                onPress={onOpenPengumuman}
+              />
+              <QuickCircle
+                label="Asset"
+                icon="inventory-2"
+                color={colors.accentLight}
+                onPress={onOpenAsset}
+              />
+              <QuickCircle
+                label="Poin"
+                icon="stars"
+                color={colors.yellow}
+                onPress={onOpenPoin}
+              />
+              <QuickCircle
+                label="Tagihan"
+                icon="receipt"
+                color={colors.red}
+                onPress={onOpenTagihan}
+              />
+              <QuickCircle
+                label="KPI"
+                icon="track-changes"
+                color={colors.emerald}
+                onPress={onOpenKPI}
+              />
+              <QuickCircle
+                label="Surat SP"
+                value={unreadSpCount}
+                icon="gavel"
+                color={colors.red}
+                onPress={onOpenWarning}
+              />
+              <QuickCircle
+                label="Kontrak"
+                icon="description"
+                color={colors.purple}
+                onPress={onOpenContract}
+              />
+            </View>
+          ) : null}
         </ScrollView>
       </View>
 
-      <View style={styles.dots}>
-        <View style={[styles.dot, page === 0 && styles.dotActive]} />
-        <View style={[styles.dot, page === 1 && styles.dotActive]} />
-      </View>
+      {!restricted ? (
+        <View style={styles.dots}>
+          <View style={[styles.dot, page === 0 && styles.dotActive]} />
+          <View style={[styles.dot, page === 1 && styles.dotActive]} />
+        </View>
+      ) : null}
 
       {isHr ? (
         <>
