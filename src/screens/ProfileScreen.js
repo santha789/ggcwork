@@ -60,7 +60,7 @@ function ActionRow({ icon, label, hint, danger, onPress }) {
   );
 }
 
-export default function ProfileScreen({ user, onChangePassword, onLogout, onOpenContract }) {
+export default function ProfileScreen({ user, onChangePassword, onLogout, onOpenContract, onAvatarUpdated }) {
   const [avatar, setAvatar] = useState(absUrl(user.avatar));
   const [uploading, setUploading] = useState(false);
 
@@ -81,8 +81,9 @@ export default function ProfileScreen({ user, onChangePassword, onLogout, onOpen
     setUploading(true);
     try {
       const json = await uploadAvatar({ uri: a.uri, name: a.fileName || 'avatar.jpg', type: a.mimeType || 'image/jpeg' });
-      setAvatar(json.avatar + '?t=' + Date.now());
+      setAvatar(absUrl(json.avatar) + '?t=' + Date.now());
       user.avatar = json.avatar;
+      onAvatarUpdated?.(json.avatar);
     } catch (e) {
       Alert.alert('Gagal', e.message);
     } finally {

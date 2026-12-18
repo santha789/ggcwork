@@ -3,6 +3,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import {
   Alert,
   BackHandler,
+  Image,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -36,7 +37,7 @@ import ChangePasswordScreen from './src/screens/ChangePasswordScreen';
 import ContractScreen from './src/screens/ContractScreen';
 import HrScreen from './src/screens/HrScreen';
 import { canAccessHrMenu, isPklOrMagang } from './src/mobileApi';
-import { logout, getPage, loadCookieJar, setUnauthorizedCallback, hasStoredSession } from './src/api';
+import { BASE, logout, getPage, loadCookieJar, setUnauthorizedCallback, hasStoredSession } from './src/api';
 import { apiLogout } from './src/attendanceApi';
 import { colors } from './src/theme';
 import { computeNotifications, unreadCounts } from './src/notifications';
@@ -559,6 +560,11 @@ function Main() {
   }
 
   const pklRestricted = isPklOrMagang(user);
+  const headerAvatar = user?.avatar
+    ? (/^https?:\/\//i.test(user.avatar)
+        ? user.avatar
+        : `${BASE}${String(user.avatar).startsWith('/') ? '' : '/'}${user.avatar}`)
+    : null;
 
   const hour = new Date().getHours();
   const notifList = dashData
@@ -776,6 +782,7 @@ function Main() {
             user={user}
             onChangePassword={() => setSubScreen('changepass')}
             onOpenContract={pklRestricted ? undefined : () => setSubScreen('contract')}
+            onAvatarUpdated={(url) => setUser((prev) => (prev ? { ...prev, avatar: url } : prev))}
             onLogout={handleLogout}
           />
         );
@@ -832,7 +839,11 @@ function Main() {
                 end={{ x: 1, y: 1 }}
                 style={styles.avatar}
               >
-                <Text style={styles.avatarText}>{initials}</Text>
+                {headerAvatar ? (
+                  <Image source={{ uri: headerAvatar }} style={styles.headerAvatarImg} />
+                ) : (
+                  <Text style={styles.avatarText}>{initials}</Text>
+                )}
               </LinearGradient>
             </View>
             <View style={styles.headerText}>
@@ -1019,6 +1030,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.35)',
+    overflow: 'hidden',
+  },
+  headerAvatarImg: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 26,
   },
   avatarText: {
     color: '#fff',

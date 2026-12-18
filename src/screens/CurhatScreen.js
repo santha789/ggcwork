@@ -535,14 +535,9 @@ export default function CurhatScreen({ user, onMarkRead, target, onTargetConsume
     <View style={styles.container}>
       {/* X-Style Header */}
       <View style={styles.xHeader}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={styles.xLogoBadge}>
-            <Text style={styles.xLogoText}>𝕏</Text>
-          </View>
-          <View>
-            <Text style={styles.xTitle}>Curhat</Text>
-            <Text style={styles.xSub}>Lini masa GGCLink Group</Text>
-          </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.xTitle}>Curhat</Text>
+          <Text style={styles.xSub}>Lini masa GGCLink Group</Text>
         </View>
         <TouchableOpacity
           style={styles.xIconBtn}
@@ -929,17 +924,6 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 8,
   },
-  xLogoBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: X_BLUE + '22',
-    borderWidth: 1,
-    borderColor: X_BLUE + '55',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  xLogoText: { color: '#fff', fontSize: 17, fontWeight: '900' },
   xTitle: { color: colors.text, fontSize: 19, fontWeight: 'bold' },
   xSub: { color: colors.muted, fontSize: 11 },
   xIconBtn: {

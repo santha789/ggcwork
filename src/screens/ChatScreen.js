@@ -687,7 +687,7 @@ export default function ChatScreen({
             <View style={styles.emptyIconCircle}>
               <MaterialIcons name="chat-bubble-outline" size={38} color={BBM_ACCENT} />
             </View>
-            <Text style={styles.emptyChatTitle}>Mulai Obrolan BBM</Text>
+            <Text style={styles.emptyChatTitle}>Mulai Obrolan</Text>
             <Text style={styles.emptyChatDesc}>
               Kirim pesan, foto, atau tekan tombol PING! untuk menyapa {partnerName}.
             </Text>
@@ -851,7 +851,7 @@ export default function ChatScreen({
             style={styles.textInput}
             value={input}
             onChangeText={setInput}
-            placeholder="Ketik pesan BBM..."
+            placeholder="Ketik pesan..."
             placeholderTextColor={colors.muted}
             multiline
             maxLength={3000}
@@ -915,11 +915,11 @@ export default function ChatScreen({
               {meInfo.fullname}
             </Text>
             <View style={styles.bbmTag}>
-              <Text style={styles.bbmTagText}>BBM</Text>
+              <Text style={styles.bbmTagText}>Chat</Text>
             </View>
           </View>
           <Text style={styles.bbmMeStatus} numberOfLines={1}>
-            {meInfo.chat_status ? meInfo.chat_status : 'Ketuk untuk atur status pesan BBM Anda...'}
+            {meInfo.chat_status ? meInfo.chat_status : 'Ketuk untuk atur status chat Anda...'}
           </Text>
         </View>
         <MaterialIcons name="edit" size={16} color={BBM_ACCENT} />
@@ -977,7 +977,7 @@ export default function ChatScreen({
             <Text style={styles.emptySubtitle}>
               {searchQuery
                 ? `Tidak ditemukan obrolan dengan kata kunci "${searchQuery}".`
-                : 'Pilih tab "Kontak" untuk mulai chat BBM dengan rekan kerja.'}
+                : 'Pilih tab "Kontak" untuk mulai chat dengan rekan kerja.'}
             </Text>
             {!searchQuery ? (
               <TouchableOpacity style={styles.switchTabBtn} onPress={() => setActiveTab('contacts')}>
@@ -1096,7 +1096,7 @@ export default function ChatScreen({
       <Modal visible={statusModalOpen} transparent animationType="fade" onRequestClose={() => setStatusModalOpen(false)}>
         <View style={styles.statusBackdrop}>
           <View style={styles.statusCard}>
-            <Text style={styles.statusModalTitle}>Status Pesan BBM</Text>
+            <Text style={styles.statusModalTitle}>Status Chat</Text>
             <Text style={styles.statusModalSub}>Tampilkan status singkat Anda ke rekan kerja di kontak.</Text>
             <TextInput
               style={styles.statusInput}
